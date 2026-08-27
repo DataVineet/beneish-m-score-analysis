@@ -1,0 +1,589 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{hyperref}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{setspace}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{natbib}
+\usepackage{xcolor}
+
+\hypersetup{colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue}
+\onehalfspacing
+\graphicspath{{figures/}}
+
+\begin{document}
+
+% ==========================================
+% COVER PAGE
+% ==========================================
+\begin{titlepage}
+\centering
+\vspace*{1cm}
+\includegraphics[width=3.5cm]{Logo_of_Central_University_of_Rajasthan.png}
+\vspace{1cm}
+
+{\Large\bfseries Central University of Rajasthan}\\[0.3cm]
+{\large Department of Data Science \& Analytics}
+
+\vspace{1.5cm}
+
+{\LARGE\bfseries Evaluating the Beneish M-Score Model:\\[0.3cm]
+Can Machine Learning Enhance Earnings Manipulation Detection?}
+
+\vspace{1.5cm}
+
+{\large A Project Report}\\[0.2cm]
+{\large Submitted in partial fulfilment of the requirements for}\\[0.2cm]
+{\large \textbf{Econometrics and Finance (6.0MBD09)}}
+
+\vspace{2cm}
+
+{\large
+\begin{tabular}{rl}
+\textbf{Submitted by:} & Vineet Yadav (2025MSBDA023)\\
+& Yash Verma (2025MSBDA030)\\[0.5cm]
+\textbf{Program:} & MSc Computer Science (Big Data Analytics)\\[0.5cm]
+\textbf{Instructor:} & Dr.\ Bhavna Saini\\
+\end{tabular}
+}
+\vfill
+{\large Academic Year 2025--2026}
+\end{titlepage}
+
+% ==========================================
+% ABSTRACT
+% ==========================================
+\begin{abstract}
+The purpose of this research is to evaluate whether the Beneish M-score model for detecting possible earnings manipulation among non-financial publicly listed companies in the Vietnamese stock market is effective or not from 2018 to 2022, using 263 observations across three exchanges (HOSE, HNX, UPCOM). This study seeks to assess whether machine learning classifiers can yield similar performance as or outperform a traditional fixed coefficient approach using the Beneish formula. There are four models employed in this study, including Logistic Regression, Random Forest, XGBoost and Support Vector Machine; model performance was evaluated using temporal validation with training occurring from 2018 to 2021, and evaluation occurring from 2022. Overall SVM provided the best performance on the test set (ROC-AUC: 0.917, F1: 0.769), whereas Logistic Regression achieved an AUC score of 0.938 during cross-validation, also indicating that the M-score’s linear structure is adequate and thus likely valid. SHAP analysis further supports that SGI, GMI and TATA are the most important features in XGBoost supporting their historical significance as reflected by the initial Beneish coefficients. The research also recognizes the challenge of circularity as it relates to classifying using the same features you derive the label, but also describes how preprocessing induced noise creates non-trivial comparisons for the classifiers that will create informative comparisons even with this limitation.
+
+\medskip
+\noindent\textbf{Keywords:} Beneish M-score, earnings manipulation, machine learning, SHAP, Vietnam stock market, logistic regression, XGBoost, SVM
+\end{abstract}
+
+\newpage
+\tableofcontents
+\newpage
+
+% ==========================================
+% 1. INTRODUCTION
+% ==========================================
+\section{Introduction}
+
+Corporate governance faces a serious challenge from financial statement fraud because of the use of manipulated earnings, which mislead investors about the company’s financial performance, misrepresent the company’s credit risk to lenders and others who extend credit, and weaken the ability of relevant regulators to perform their regulatory tasks. The Enron scandal illustrates how large amounts of market value can be lost quickly due to undetected fraud.
+
+The Beneish M-score model (1999) \citep{beneish1999} has been designed to help detect earnings manipulation by using eight financial ratios to create a score. Firms with a score above $-2.22$ are considered to be at a greater likelihood of manipulating earnings. Although the Beneish M-score has been extensively evaluated and validated in many different markets \citep{beneish2013, repousis2016, tarjo2015}, it has a higher degree of uncertainty when applied in emerging economies due to differing regulations, auditing practices, and accounting standards.
+
+This study will apply the Beneish M-score model within the context of Vietnam’s rapidly developing stock market. The study utilizes 263 observations of firm years from 2018–2022 and trains four different machine learning models (Logistic Regression, Random Forest, XGBoost, and SVM) on the eight Beneish ratios. A temporal validation approach will be used to ensure a realistic prediction of test cases, while SHAP analysis will be used to evaluate the interpretability of the models’ results by comparing the quantitative ranking of features based on their importance to the original coefficients of the Beneish Models.
+
+There is a notable limitation in that the target labels for the study derive directly from the same financial ratios that were used as input, creating a circular relationship. Nevertheless, the application of various preprocessing techniques, such as winsorization, allows for the introduction of variance into the datasets, and thus allows for the meaningfulness of the results of this analysis to be compared to the results of other studies that evaluate the Beneish M-Score Model.
+
+Finally, the structure of this article is as follows:(~\ref{sec:related} ) Related Work; (~\ref{sec:data} ) Data Description; (~\ref{sec:method} ) Methodology; (~\ref{sec:results} ) Results; (~\ref{sec:conclusion} ) Conclusions; and (~\ref{sec:future} ) Future Research.
+
+
+% ==========================================
+% 2. RELATED WORK
+% ==========================================
+\section{Related Work}\label{sec:related}
+
+\subsection{The Beneish M-Score Model}
+
+Beneish (1999) developed the M-score \citet{beneish1999} using a probit model and matched pairs of identified manipulators (via SEC enforcement actions 1982-1992) and non-manipulators from the Compustat database. This model uses eight financial ratios to create a weighted linear combination that can differentiate between manipulated and non-manipulated earnings. The overall formula is:
+
+\begin{equation}
+\begin{split}
+M = -4.84 + 0.920 \cdot \text{DSRI} + 0.528 \cdot \text{GMI} \\
+\quad + 0.404 \cdot \text{AQI} + 0.892 \cdot \text{SGI} \\
+\quad + 0.115 \cdot \text{DEPI} - 0.172 \cdot \text{SGAI} \\
+\quad + 4.679 \cdot \text{TATA} - 0.327 \cdot \text{LVGI}
+\end{split}
+\label{eq:mscore}
+\end{equation}
+
+\noindent The standard classification threshold of $M > -2.22$ is used to identify manipulative behavior, but researchers may choose to use different thresholds depending on their goals. \citet{beneish2013} performed a study to validate the lower returns of firms identified as manipulators through an analysis of stock prices. They found that these firms earned significantly less than those classified as "non-manipulative".
+
+
+\subsection{The Eight Financial Ratios: Formulas, Calculation, and Financial Interpretation}\label{sec:ratios}
+
+The eight ratios we will present here measure separate aspects of the way funds flow in or out of businesses. These funding behaviours were used by Beneish in his initial study to differentiate manipulators from non-manipulators. Each ratio's fundamental equation, how they could be derived from the financial statements of a company, an interpretation of their values and coefficient in the Equation~\ref{eq:mscore} will be discussed.
+
+
+\subsubsection{DSRI --- Days' Sales in Receivables Index}
+
+\begin{equation}\label{eq:dsri}
+\text{DSRI} = \frac{\text{Receivables}_t \;/\; \text{Sales}_t}{\text{Receivables}_{t-1} \;/\; \text{Sales}_{t-1}}
+\end{equation}
+
+\textbf{What it measures.} The first ratio is the days sales in receivables index (DSRI). This ratio is determined by comparing the receivables to sales ratio from one year ($t-1$) to that same ratio in the current year ($t$). The value of the DSRI at 1 means there was no change in the receivables to sales ratio (the ratio is stable). A value over 1 indicates that the receivables are growing faster than the sales meaning customers owe an increasing amount relative to sales; however, revenues are not increasing at the same rate as the account receivables.
+
+\textbf{Why it matters for manipulation.} If a company is inflating revenues by recording fictitious or early revenue from a sale for which the cash associated with that sale has not yet been received, then there is going to be a high difference between the amount of receivables compared to the amount of reported sales. Therefore, when the $DSRI$ $\gg 1$, it raises a strong red flag that the revenue being recorded as revenue is likely to have a bad quality (the company is likely to have artificially inflated it's sales and/or receivables due to transactions that are not actually going to result in cash being collected). An example would be when a firm has created a fictitious sale to a customer that it sells to at the end of the year and the customer has no intention to ever actually pay the firm. By doing this, the firm inflates both the amount of revenue and the amount of receivables.
+
+\textbf{Beneish coefficient:} $+0.920$. The Beneish indicator shows +0.920 as a relatively high positive weight for the use of certain ratios, specifically how an increase in a firm's DSRI increases the likelihood of the firm manipulating its financial statements. 
+
+\subsubsection{GMI --- Gross Margin Index}
+
+\begin{equation}\label{eq:gmi}
+\text{GMI} = \frac{\text{Gross Margin}_{t-1}}{\text{Gross Margin}_t}
+\end{equation}
+where $\text{Gross Margin} = (\text{Sales} - \text{Cost of Goods Sold}) \;/\; \text{Sales}$.
+
+\textbf{What it measures.} One should also focus on the direction of this ratio. This ratio represents the ratio of \textit{last year's} margin to \textit{this year's} margin; thus, GMI $> 1$ implies that a firm's gross margins are declining, while GMI $< 1$ indicates that a firm's gross margins have improved. 
+
+\textbf{Why it matters for manipulation.} Firms experiencing decreased margins face more pressure to manipulate their income statement to appear profitable. Additionally, when a firm's core operations become less profitable, management will experience pressure from analysts/investors to manipulate their earnings by either recognising revenue earlier, delaying expense recognition, or reclassifying costs assigned to line items to hide their declining performance.
+
+\textbf{Beneish coefficient:} $+0.528$. In our data set, GMI has a substantial range ($-68.2$ to $135.1$) , resulting from companies that are consistently swinging between gross profit and gross loss. GMI's wide range in the data has resulted in it having a moderate coefficient, but GMI can still dominate the M-score of each firm. This shows up in (Section~\ref{sec:data}) of the correlation analysis, where there is a correlation coefficient of $r \approx 0.94$ between GMI and the composite M-score.
+
+\subsubsection{AQI --- Asset Quality Index}
+
+\begin{equation}\label{eq:aqi}
+\text{AQI} = \frac{1 - (\text{Current Assets}_t + \text{PP\&E}_t) \;/\; \text{Total Assets}_t}{1 - (\text{Current Assets}_{t-1} + \text{PP\&E}_{t-1}) \;/\; \text{Total Assets}_{t-1}}
+\end{equation}
+where PP\&E denotes Property, Plant, and Equipment (net of depreciation).
+
+\textbf{What it measures.} The numerator in each of these fractions defines the amount of total assets that the organization is showing as not current or fixed, tangible assets, i.e. ``soft'' or intangible assets (examples - goodwill, capitalized costs, deferred charges). If the AQI $> 1$, then this percentage of the total will typically increase, i.e. the organization is accumulating more and more assets that cannot easily be verified.
+
+\textbf{Why it matters for manipulation.} One common way to manipulate this is to capitalize costs, which should have been expensed, such as marketing expenditures as intangible assets or inflated goodwill. The result of doing this is that the total assets and equity will be overstated while the total expenses and profits will be understated. Therefore, when an AQI is increasing, one is likely to experience aggressive capitalization policies.
+
+\textbf{Beneish coefficient:} $+0.404$.
+
+\subsubsection{SGI --- Sales Growth Index}
+
+\begin{equation}\label{eq:sgi}
+\text{SGI} = \frac{\text{Sales}_t}{\text{Sales}_{t-1}}
+\end{equation}
+
+\textbf{What it measures.} SGI is a measure of the ratio of current- year to prior-year sales, i.e. if the value $> 1$ means the company is growing and $< 1$ means the company is contracting.
+
+\textbf{Why it matters for manipulation.} While rapid growth is not inherently a sign of suspicion, Beneish has found by empirical analysis that companies that have high growth rates are more likely to manipulate. Once an organization has established the narrative of high growth, there will be tremendous pressure on management to maintain that trend. When organic growth begins to decline, management may resort to aggressive revenue recognition, channel stuffing or bill-and-hold arrangements.
+
+\textbf{Beneish coefficient:} $+0.892$---the second-largest positive coefficient after TATA.
+
+\subsubsection{DEPI --- Depreciation Index}
+
+\begin{equation}\label{eq:depi}
+\text{DEPI} = \frac{\text{Depreciation Rate}_{t-1}}{\text{Depreciation Rate}_t}
+\end{equation}
+where $\text{Depreciation Rate} = \text{Depreciation} \;/\; (\text{Depreciation} + \text{Net PP\&E})$.
+
+\textbf{What it measures.} If DEPI $> 1$, then the company is depreciating its fixed assets at a \textit{slower rate} than it did during the previous period.
+
+\textbf{Why it matters for manipulation.} The company can accomplish this by either extending the estimated useful life of the fixed assets or switching between method of depreciation, thus reducing the expense associated with the depreciation in the current period.
+
+\textbf{Beneish coefficient:} $+0.115$ (a relatively weak signal).
+
+\subsubsection{SGAI --- Sales, General \& Administrative Expenses Index}
+
+\begin{equation}\label{eq:sgai}
+\text{SGAI} = \frac{\text{SGA}_t \;/\; \text{Sales}_t}{\text{SGA}_{t-1} \;/\; \text{Sales}_{t-1}}
+\end{equation}
+
+\textbf{What it measures.} SGAI is a metric that tracks changes in administrative and selling costs relative to sales.
+
+\textbf{Why it matters for manipulation.} A \textit{negative} coefficient value ($-0.172$) is somewhat surprising, as \textit{lower} SGAI values would actually result in a higher M-score. This would imply that a firm that is reducing its administrative and selling cost ratios may be delaying or deferring legitimate expenses, artificially inflating its current earnings or aggressively reclassifying expenses. Unlike the results found in the Vietnamese sample, where a \textit{positive} correlation of $+0.113$ was assigned by the LR model, it appears the relationship between SGAI and current earnings does not exist in the Vietnamese market.
+
+\textbf{Beneish coefficient:} $-0.172$.
+
+\subsubsection{TATA --- Total Accruals to Total Assets}
+
+\begin{equation}\label{eq:tata}
+\text{TATA} = \frac{\text{Income from Continuing Operations} - \text{Cash Flow from Operations}}{\text{Total Assets}}
+\end{equation}
+
+\textbf{What it measures.} TATA metric allows for comparison of how much accruals represent in relation to the company’s total assets. Accruals are defined as the difference between reported profits (accrual accounting) and cash generated from operation activities. When TATA is high positive, there are significant differences between reported income and cash received, so a majority of reporting profits are ``on paper.''
+
+
+\textbf{Why it matters for manipulation.} The TATA metric is potentially the most significant of all manipulation indicators. Every type of manipulation such as; premature revenue recognition, deferring of expense recognition, and cost capitalization, increases reported earnings without a matching cash flow increase. Therefore, there is direct correlation of the reported earnings and actual economic reality when TATA is high positive.
+
+The large coefficient $+4.679$ indicates that the weight of TATA is about five times greater than that of any other firm (SGI is the next-largest with a coefficient of $0.892$) at $+6.78$. TATA accounts for approximately 58\% of the absolute total coefficient weight.
+
+TATA's standard deviation in our data set is $0.147$; however, if an increase in TATA's coefficient were to occur that increased TATA's coefficient by one standard deviation, this would push many firms above the $-2.22$ M-score threshold by approximately $0.69$ points due to the equation $0.147 \times 4.679 \approx 0.69$.
+
+\textbf{Beneish coefficient:} $+4.679$ (by far the largest).
+
+\subsubsection{LVGI --- Leverage Index}
+
+\begin{equation}\label{eq:lvgi}
+\text{LVGI} = \frac{\text{Total Debt}_t \;/\; \text{Total Assets}_t}{\text{Total Debt}_{t-1} \;/\; \text{Total Assets}_{t-1}}
+\end{equation}
+
+\textbf{What it measures.} LVGI captures the yearly change in the leverage of the company. A score higher than one indicates that the company has increased its debt relative to its assets.
+
+\textbf{Why it matters for manipulation.} Highly leveraged companies may attempt to manipulate their financial statements to avoid suffering a covenant violation. While the coefficient is \textit{negative} ($-0.327$), and taking into consideration the 7 other ratios, the level of leverage alone does not predict at all that the company will manipulate it to materially misrepresent its financial condition and/or results. In the box plot analysis (Figure~\ref{fig:boxplots}), the LVGI scores of the manipulators and non-manipulators indicate very little separation among the two classes, further confirming the weak predictive ability of this multiple.
+
+\textbf{Beneish coefficient:} $-0.327$.
+
+
+\subsection{International Applications of the M-Score}
+
+\citet{repousis2016} applied this classification model to the analysis of publicly traded companies in Greece and found that the model was able to identify a number of companies that were later found to have engaged in financial statement fraud. However, it is important to note that there was a considerable amount of misclassification of companies as having committed financial statement fraud, which was reported in the testing. 
+
+\citet{tarjo2015} reported that when using a combination of the Beneish M-score and alternative data mining techniques on companies from Indonesia, that the hybrid of both methods was superior to the performance of each method assessed separately. Both published research studies above report as a limitation of the study that there is no way to determine confirmed fraud, which is critical.
+
+\subsection{Machine Learning in Fraud Detection}
+
+XGBoost, created by \citet{chen2016xgboost}, is now widely recognized as the principal methodology for accomplishing tabular classification. \citet{breiman2001} has developed Random Forests utilizing built-in feature importance. \citet{lundberg2017} provided a unified framework for interpreting results related to finances through the development of the SHAP values—an important consideration in the regulation of financial firms as they assist in understanding how a firm received a negative score in the algorithm. The F-score, created by \citet{dechow2011} as an alternative to the M-score to demonstrate that ensemble ML methods can outperform traditional logistic regression when non-linear interactions are present. 
+
+
+% ==========================================
+% 3. DATASET
+% ==========================================
+\section{Dataset}\label{sec:data}
+
+\subsection{Sample Description}
+
+A total of 264 firm-year records are included in this dataset, with data derived from 103 non-financial firms listed on the HOSE (with 106 of the observations), UPCOM (with 104 observations), and HNX (with 54 observations). From 2018-2022, only one duplicate (VJC, 2019) exists among the 264; therefore, 263 firm-year records are accounted for because there are no missing data in these records.
+
+\subsection{Panel Structure}
+
+The two years of 2018 (71 observations) and 2019 (103 observations) make up the majority of the records in our unbalanced panel; respectively, the years of 2020–2022 each contain about 30 records, resulting in the year of 2022 having a test sample of only 30 records (six of which are manipulators). As such, there is limited statistical power associated with the testing of the data associated with the year of 2022.
+
+\subsection{Descriptive Statistics}
+
+Table~\ref{tab:descriptive} summarises the eight ratios. The final column shows the Beneish coefficient for reference.
+
+\begin{table}[H]
+\centering
+\caption{Descriptive statistics for the eight Beneish ratios ($n = 263$).}
+\label{tab:descriptive}
+\begin{tabular}{lrrrrrr}
+\toprule
+Ratio & Mean & Std & Min & Median & Max & Coef.\ \\
+\midrule
+DSRI  & 1.562 & 3.472 & 0.037 & 1.054 & 41.314 & $+0.920$ \\
+GMI   & 1.239 & 9.383 & $-68.234$ & 1.007 & 135.132 & $+0.528$ \\
+AQI   & 1.297 & 2.416 & 0.127 & 0.997 & 28.380 & $+0.404$ \\
+SGI   & 1.133 & 0.549 & 0.098 & 1.065 & 5.277 & $+0.892$ \\
+DEPI  & 1.008 & 0.611 & 0.000 & 0.989 & 7.091 & $+0.115$ \\
+SGAI  & 1.039 & 0.550 & 0.055 & 0.973 & 5.723 & $-0.172$ \\
+TATA  & 0.001 & 0.147 & $-0.472$ & $-0.003$ & 1.052 & $+4.679$ \\
+LVGI  & 1.040 & 0.419 & 0.167 & 0.997 & 5.509 & $-0.327$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Using the $-2.22$ threshold, 59 observations (22.4\%) are classified as manipulators. At the stricter $-1.78$, approximately 12\% would be flagged.
+
+\subsection{Exploratory Visualisations}
+
+Each individual ratio’s box plots are shown in Figure~\ref{fig:distributions}; the ratios that provide strong skewness to the right and/or contain extreme outliers are the DSRI, GMI, and AQI ratios; conversely, TATA is the only ratio that is normally distributed and centers around zero.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{distributions.png}
+\caption{Distribution of the eight Beneish ratios with kernel density estimates and median lines (red dashed). Most ratios are right-skewed. TATA is approximately symmetric.}
+\label{fig:distributions}
+\end{figure}
+
+Figure~\ref{fig:boxplots} demonstrates a clear separation of manipulators from non-manipulators for the TATA ratio, as manipulators have higher accruals than non-manipulators (this is further supported by its large coefficient when calculating the Beneish M-score). In contrast, there is a visible separation of medians with DSRI and AQI; however, with LVGI, there is almost no separation at all between non-manipulators and manipulators, which indicates that this ratio is not strong in the determination of manipulators.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{boxplots_by_class.png}
+\caption{Box plots of each ratio by manipulation status. TATA shows the strongest class separation. LVGI shows minimal difference.}
+\label{fig:boxplots}
+\end{figure}
+
+The correlations between the eight different ratios can be found in Figure~\ref{fig:corr}; here, GMI has the highest correlation to the overall M-score ($r \approx 0.94$). Although this ratio doesn’t have the largest coefficient when calculating the M-score, its extreme range of values enhances its contribution relative to the other volume ratios on a firm-by-firm basis. The degree of correlation between the eight different ratio calculations indicates that the ratios serve as dimensions that are not redundant.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{correlation_heatmap.png}
+\caption{Correlation matrix of Beneish ratios and M-score. GMI shows $r \approx 0.94$ with M-score due to its extreme range. Inter-ratio correlations are generally low.}
+\label{fig:corr}
+\end{figure}
+
+Both thresholds for determining the M-scores are contained in Figure~\ref{fig:mscore_dist}. There is a cluster of firms that fall near the lowest score of $-2.22$; therefore, this indicates that the outcomes from the classification process will likely provide limited predictability for these observations falling within the $-2.22$ outcome.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{mscore_distribution.png}
+\caption{M-score distribution with classification thresholds ($-2.22$ standard, $-1.78$ strict). The red-shaded region shows manipulator-classified observations.}
+\label{fig:mscore_dist}
+\end{figure}
+
+As depicted in Figure~\ref{fig:yearly}, the flagging rates for manipulation have remained stable over time (at 20-28\%), while the sample sizes for earlier years vary considerably compared with the later years.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{yearly_trends.png}
+\caption{Manipulation flagging by year: class counts (bars) and manipulation rate (black line). The rate is stable but 2020--2022 have much smaller samples than 2018--2019.}
+\label{fig:yearly}
+\end{figure}
+
+The variation between exchange levels is shown in Figure~\ref{fig:exchange}. The HNX has the highest average M-score of $-1.51$ (indicating manipulation) while UPCOM represents the safest (not manipulating) exchange level at $-3.31$.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{exchange_comparison.png}
+\caption{Manipulation rate and average M-score by exchange. HNX firms have the highest average M-score ($-1.51$), above the $-2.22$ threshold on average.}
+\label{fig:exchange}
+\end{figure}
+
+
+% ==========================================
+% 4. METHODOLOGY
+% ==========================================
+\section{Methodology}\label{sec:method}
+
+\subsection{Outlier Treatment}
+
+As with all financial econometrics, any extreme values (1\textsuperscript{st} and 99\textsuperscript{th} percentiles) were winsorized (i.e., top or bottom values were truncated) in order to keep sample size constant while minimizing the influence of outlier values on the calculations done. Winsorization alters the feature value solely without changing the associated label, thus destroying the relationship between features and labels of affected cases, thereby creating real classification noise.
+
+In Figure~\ref{fig:winsor}, the two distributions (pre- and post-winsorization) for all the feature variables are compared. The three feature variables that were most impacted by winsorization were GMI, DSRI, and AQI.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{winsorization_effect.png}
+\caption{Original (red) versus winsorized (blue) distributions. GMI, DSRI, and AQI show the most clipping. TATA is barely affected.}
+\label{fig:winsor}
+\end{figure}
+
+\subsection{Feature Engineering}
+
+Two interaction features were created using the two or more feature variables. The \textbf{DSRI $\times$ SGI} (simultaneous growth in both receivables and sales) suggests overstatement of revenue through ``paper'' income. The \textbf{TATA $\times$ AQI} combines a high accrual amount along with lower asset management quality. The final feature set consists of ten (10) feature variables. All feature variables were standardised (using z-scores, calculated based on training data only).
+
+\subsection{Temporal Validation}
+
+Training is based on the use of cases through 2018 to 2021 (total obs. = 233, manipulators = 53). Testing was limited to 30 cases and 6 manipulators in 2022 to simulate an appropriate forward looking screening. Because of the small amount of test data (30 cases), the misclassification of a single case can result in a $\sim$17\% reduction in recall. This issue is addressed by using 5-fold stratified cross-validation, in addition to the use of holdout evaluation.
+
+\subsection{Models}
+
+\textbf{Logistic Regression:} The logistic regression is a linear baseline that is comparable to that of Beneish and uses a class weight of “balanced”; \texttt{class\_weight='balanced'}.
+
+\textbf{Random Forest:} The Random Forest uses 200 trees with a maximum depth of 6 and a minimum leaf size of 5 and is an accurate representation of all aspects of the data.
+
+\textbf{XGBoost:} 200 rounds, max depth 4, learning rate 0.1, L1/L2 regularisation.
+\textbf{SVM (RBF):} $C=1.0$, $\gamma=$`scale'; optimal separating hyperplane.
+The Neural networks were excluded---263 observations and 10 features are insufficient for the deep learning.
+
+
+% ==========================================
+% 5. RESULTS
+% ==========================================
+\section{Implementation and Results}\label{sec:results}
+
+\subsection{Test-Set Performance}
+
+\begin{table}[H]
+\centering
+\caption{Model performance on the 2022 test set (30 observations, 6 manipulators).}
+\label{tab:results}
+\begin{tabular}{lccccc}
+\toprule
+Model & Accuracy & Precision & Recall & F1 & ROC-AUC \\
+\midrule
+Logistic Regression & 0.733 & 0.400 & 0.667 & 0.500 & 0.889 \\
+Random Forest       & 0.767 & 0.429 & 0.500 & 0.462 & 0.715 \\
+XGBoost             & 0.767 & 0.400 & 0.333 & 0.364 & 0.722 \\
+SVM                 & 0.900 & 0.714 & 0.833 & 0.769 & 0.917 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The SVM identified 5 out of 6 manipulations correctly, showing a recall value of 83.3\% and a corresponding 71.4\% precision rating. It also received AUC ratings that were competitive, at 0.889, which correlates to the effectiveness of scores that showed linearity. Tree models exhibited inferior performance, most likely due to issues related to the small amount of test data being used (i.e., they are not inherently limited).
+
+Despite their determinism stated in theory, performance has not been perfect. Winsorisation has caused legitimate errors to occur through misclassification, particularly at the boundary of $-2.22$. Errors occurred between 10--27\%, showing that there is an ambiguity in deciding whether an item has been classified correctly or incorrectly.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{roc_curves.png}
+\caption{ROC curves for all models. SVM (AUC = 0.917) and LR (AUC = 0.889) substantially outperform tree-based models. Dashed diagonal = random baseline.}
+\label{fig:roc}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{confusion_matrices.png}
+\caption{Confusion matrices. SVM has the fewest errors (3 total). LR errors are predominantly false positives (non-manipulators flagged near the boundary).}
+\label{fig:confusion}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{model_comparison.png}
+\caption{Left: all metrics by model. Right: ROC-AUC comparison. SVM leads on the 30-observation test set, but differences should be interpreted cautiously given the small sample.}
+\label{fig:comparison}
+\end{figure}
+
+\subsection{Cross-Validation}
+
+\begin{table}[H]
+\centering
+\caption{Five-fold stratified cross-validation on the training set (233 observations).}
+\label{tab:cv}
+\begin{tabular}{lcc}
+\toprule
+Model & Mean AUC ($\pm$ Std) & Mean F1 \\
+\midrule
+Logistic Regression & 0.938 ($\pm$ 0.041) & 0.712 \\
+SVM                 & 0.918 ($\pm$ 0.062) & 0.746 \\
+Random Forest       & 0.878 ($\pm$ 0.050) & 0.658 \\
+XGBoost             & 0.852 ($\pm$ 0.051) & 0.696 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+LR has now posted the \textit{highest} AUC of $0.938$, overtaking the previous rating of $0.918$ from the SVM; by and large, the CV also demonstrated a smaller difference from the test set than the AUC ratings, which proved different. The strong performance from LR lends additional evidence that the linear nature of the analysis is appropriate.
+
+\subsection{Econometric Analysis}
+
+\begin{table}[H]
+\centering
+\caption{LR coefficients (standardised) versus original Beneish weights.}
+\label{tab:coefs}
+\begin{tabular}{lrrr}
+\toprule
+Feature & LR Coef.\ & Odds Ratio & Beneish Coef.\ \\
+\midrule
+GMI            & 1.530 & 4.617 & $+0.528$ \\
+AQI            & 1.397 & 4.042 & $+0.404$ \\
+TATA           & 1.208 & 3.347 & $+4.679$ \\
+TATA$\times$AQI & 1.136 & 3.115 & --- \\
+SGI            & 1.101 & 3.008 & $+0.892$ \\
+DSRI           & 0.956 & 2.601 & $+0.920$ \\
+DSRI$\times$SGI & 0.416 & 1.516 & --- \\
+DEPI           & 0.192 & 1.212 & $+0.115$ \\
+SGAI           & 0.113 & 1.120 & $-0.172$ \\
+LVGI           & $-0.625$ & 0.535 & $-0.327$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The outcomes and signs calculated matched, with the exception of SGAI (shown as positive for LR and negative for Beneish); this indicates a variance in the calculation of SGA and its beneficial deferred cost mechanism, due to differences in the Vietnamese economy. Both of the interaction terms received a positive coefficient, demonstrating their use for discriminating purposes; a graphic representation of the coefficient information is provided in Figure~\ref{fig:lr_coefs}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{lr_coefficients.png}
+\caption{LR coefficients on standardised features. Red = positive (increases manipulation probability). LVGI is the only negative contributor. GMI, AQI, and TATA carry the largest weights.}
+\label{fig:lr_coefs}
+\end{figure}
+
+Multicollinearity has now been identified with a VIF higher than 5 for LVGI (11.5), SGI (6.1), and SGAI (5.2) from the original 8 ratios being analyzed. Though this will not hinder the accuracy of predictions, it warrants caution in the interpretation of coefficients for the LVGI.
+
+\subsection{Misclassification Analysis}
+
+Of the 30 observations that were used as a test, LR incorrectly classified 8 of them; of these 8, 6 of them were incorrectly classified as "positive" with M-scores occurring between $-2.35$ and $-3.10$, which were near to the boundary values. The two other observations that were incorrectly classified occurred with M-scores of $-2.20$ (VNG) and $-2.04$ (CCH), which, again, were very near to $-2.22$. The clustering of errors at the boundary is precisely what was anticipated.
+
+\subsection{SHAP Analysis}
+
+Figures~\ref{fig:shap_summary} and~\ref{fig:shap_bar} shows SHAP values from XGBoost's TreeExplainer.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{shap_summary.png}
+\caption{SHAP beeswarm plot for XGBoost. Each dot = one observation; colour = feature value (red = high). High TATA and GMI values push predictions toward the manipulator class.}
+\label{fig:shap_summary}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{shap_importance.png}
+\caption{Mean absolute SHAP values. SGI, DSRI$\times$SGI, TATA$\times$AQI, and GMI are the top four features.}
+\label{fig:shap_bar}
+\end{figure}
+
+Figure~\ref{fig:importance_compare} compares importance across three frameworks: Beneish coefficients, LR coefficients, and SHAP values.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{importance_comparison.png}
+\caption{Normalised feature importance (\%) across three methods. Beneish concentrates 58\% on TATA; LR and SHAP distribute importance more evenly across GMI, AQI, SGI, and TATA.}
+\label{fig:importance_compare}
+\end{figure}
+
+The Beneish formula assigns $\sim$58\% of its total weight to the TATA indicator; however, this distribution will differ depending on the data-driven methodology applied (GMI, AQI, SGI) rather than the methods utilized to derive an overall classification. This variation either reflects actual differences in the behaviour of companies listed in Vietnam or are merely artifacts of the measures as they are derived through circularity.
+
+\subsection{Threshold Sensitivity}
+
+Much like the $-1.78$, LR accuracy of 0.900 improves significantly at this threshold with an F1 of 0.727, whereas precision drops at the $-2.50$ threshold. A majority of firms are concentrated between these two thresholds and will therefore make a decision about which threshold to apply based on their particular circumstance (length of operation and/or manipulated earnings).
+
+\subsection{Longitudinal Stability}
+
+The data shows that 14 of the 30 firms with more than 4 years of records (or 47\%) had their manipulation status change at least once. This change in status usually occurs around the boundary of $-2.22$, where small legitimate variations in ordinary business could impact a company’s status. The arbitrary nature of any single point in time threshold can therefore lead to confusion among all parties involved in the analysis of these companies.
+
+
+% ==========================================
+% 6. CONCLUSION
+% ==========================================
+\section{Conclusion}\label{sec:conclusion}
+
+This research investigates the potential of machine learning to create alternative versions of the Beneish M-score used in assessing whether a Vietnamese-listed firm has committed fraud between 2018 and 2022. The study produces five results:
+
+\textbf{(1)} it shows that the continuous nature of the Beneish M-score remains valid; the Logistic Regression model provided the best cross-validated AUC score (0.938) on all datasets, suggesting that non-linear methods do not significantly improve accuracy over linear methods.
+
+\textbf{(2)} TATA continues to rank consistently as one of the highest predictors supporting the theory that a disconnect between earnings and cash flow is indicative of manipulation.
+
+\textbf{(3)} Winsorization of data results in $10\%-27\%$ error rates due to ambiguity around the $-2.22$ threshold.
+
+\textbf{(4)} due to the small number of tests (only 30 observations), cross-validation is a superior method than trial testing for model evaluation.
+
+\textbf{(5)} a major limitation to the findings in this study is circularity; without any external fraud labels on firms, all models in the study can only measure how much they replicate the mathematical basis of the Beneish M-score rather than validate it independently. 
+
+Overall, the M-score is a valuable tool for use by Vietnamese regulators and investors as an initial means of screening potential fraud. More consideration should be given to firms with high TATA values and with GMI measures, and to borderline cases, and firms with no predictive significance using the M-score will require qualitative evaluation.
+
+
+% ==========================================
+% 7. FUTURE WORK
+% ==========================================
+\section{Future Work}\label{sec:future}
+
+A significant limiting factor on this research will be obtaining validated historical data on firms for examples of true fraud and/or restatement of results for companies currently listed on the Ho Chi Min (Vietnam) stock exchange. If this could be achieved, the circularity will be broken. In addition, more extensive sampling (more firms over a longer period, which presently includes firms that have been traded) will increase the statistical power of the results. By comparing the M-score to the Dechow F-score \citep{dechow2011} or Benford’s Law based methodologies, which have previously been found to provide accurate results, one could identify which methodology or procedure is the most appropriate for Vietnam. Through re-estimating the coefficients in Equation~\ref{eq:mscore} with fraud data that has been secured from Vietnam, new Vietnamese specific coefficients could be developed. Finally, controlling for macroeconomic factors (GDP growth by sector of the economy, industry trends, and credit cycles) could further help the researcher compartmentalize real manipulation signals from those that are caused by financial conditions throughout the economy.
+
+
+% ==========================================
+% REFERENCES
+% ==========================================
+\bibliographystyle{apalike}
+
+\begin{thebibliography}{99}
+
+\bibitem[Beneish, 1999]{beneish1999}
+Beneish, M.\,D. (1999).
+\newblock The detection of earnings manipulation.
+\newblock \textit{Financial Analysts Journal}, 55(5), 24--36.
+
+\bibitem[Beneish et~al., 2013]{beneish2013}
+Beneish, M.\,D., Lee, C.\,M.\,C., \& Nichols, D.\,C. (2013).
+\newblock Earnings manipulation and expected returns.
+\newblock \textit{Financial Analysts Journal}, 69(2), 57--82.
+
+\bibitem[Breiman, 2001]{breiman2001}
+Breiman, L. (2001).
+\newblock Random forests.
+\newblock \textit{Machine Learning}, 45(1), 5--32.
+
+\bibitem[Chen \& Guestrin, 2016]{chen2016xgboost}
+Chen, T. \& Guestrin, C. (2016).
+\newblock {XGBoost}: A scalable tree boosting system.
+\newblock In \textit{Proceedings of the 22nd ACM SIGKDD}, pp.~785--794.
+
+\bibitem[Dechow et~al., 2011]{dechow2011}
+Dechow, P.\,M., Ge, W., Larson, C.\,R., \& Sloan, R.\,G. (2011).
+\newblock Predicting material accounting misstatements.
+\newblock \textit{Contemporary Accounting Research}, 28(1), 17--82.
+
+\bibitem[Lundberg \& Lee, 2017]{lundberg2017}
+Lundberg, S.\,M. \& Lee, S.\,I. (2017).
+\newblock A unified approach to interpreting model predictions.
+\newblock In \textit{Advances in Neural Information Processing Systems}, vol.~30.
+
+\bibitem[Repousis, 2016]{repousis2016}
+Repousis, S. (2016).
+\newblock Using {Beneish} model to detect corporate financial statement fraud in {Greece}.
+\newblock \textit{Journal of Financial Crime}, 23(4), 1063--1073.
+
+\bibitem[Tarjo \& Herawati, 2015]{tarjo2015}
+Tarjo \& Herawati, N. (2015).
+\newblock Application of {Beneish M-Score} models and data mining to detect financial fraud.
+\newblock \textit{Procedia -- Social and Behavioral Sciences}, 211, 924--930.
+
+\end{thebibliography}
+
+\end{document}
